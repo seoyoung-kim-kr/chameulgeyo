@@ -16,7 +16,8 @@ import { formatWon } from '@/lib/format'
 import type { ReserveRow } from '@/lib/ledger'
 import type { SaveMonthInput } from '@/lib/validation'
 import { InfoTip } from '@/components/InfoTip'
-import { CASH_LINES, EMERGENCY_LINES } from '../HomeView'
+import { BUCKET_LINES, CASH_LINES } from '../HomeView'
+import { BucketList, type BucketRow } from './BucketList'
 import { FixedList, type FixedRow } from './FixedList'
 import { logout, saveMonth, setHideAmounts } from './actions'
 
@@ -58,7 +59,7 @@ export function SetupWizard({ defaults, today, thisBillDue, nextBillDue, reserve
   const [thisBill, setThisBill] = useState(defaults.thisBill)
   const [nextBill, setNextBill] = useState(defaults.nextBill)
   const [livingTarget, setLivingTarget] = useState(defaults.livingTarget)
-  const [emergencyAmount, setEmergencyAmount] = useState(defaults.emergencyAmount)
+  const [buckets, setBuckets] = useState<BucketRow[]>(() => defaults.buckets.map((b, i) => ({ key: i, ...b })))
   const [fixed, setFixed] = useState<FixedRow[]>(() => defaults.fixed.map((f, i) => ({ key: i, ...f })))
   const [error, setError] = useState<string | null>(null)
   const [hide, setHide] = useState(hideAmounts)
@@ -98,7 +99,14 @@ export function SetupWizard({ defaults, today, thisBillDue, nextBillDue, reserve
     nextCycle: next,
     reserves,
   })
-  const budget = computeBudget({ cash: cashflow.cash, livingTarget, emergencyAmount, spentShopping: 0, cycleDays: cycle.days })
+  // 이름 없는 0원 줄은 빈 줄로 보고 버린다. 금액만 있고 이름이 없으면 진행을 막는다 (고정지출과 같은 규칙)
+  const filledBuckets = buckets.filter((b) => b.name.trim() !== '' || b.amount > 0)
+  const bucketsValid = filledBuckets.every((b) => b.name.trim() !== '')
+  const sumKind = (kind: BucketRow['kind']) => filledBuckets.filter((b) => b.kind === kind).reduce((sum, b) => sum + b.amount, 0)
+  const setAside = sumKind('keep')
+  const budget = computeBudget({ cash: cashflow.cash, livingTarget, setAside, spentShopping: 0, cycleDays: cycle.days })
+  // 쓰는 통에 넣지 않은 쇼핑 예산
+  const rest = budget.shoppingRaw - sumKind('spend')
   // 지난 달에 예산을 넘겨 카드로 산 금액 중 이번 카드값에 들어 있는 것 (이번 월급에서 빠진다)
   const carried = reserves.filter((r) => inCycle(r.dueDate, cycle)).reduce((sum, r) => sum + r.deferred, 0)
   const unclassified = fixed.filter((f) => (f.name.trim() !== '' || f.amount > 0) && f.method === null).length
@@ -119,7 +127,7 @@ export function SetupWizard({ defaults, today, thisBillDue, nextBillDue, reserve
         thisBill,
         nextBill,
         livingTarget,
-        emergencyAmount,
+        buckets: filledBuckets.map(({ id, name, amount, kind }) => ({ id, name: name.trim(), amount, kind })),
         fixed: filledFixed.map(({ name, amount, method }) => ({ name: name.trim(), amount, method })),
       })
       if (!result.ok) {
@@ -136,7 +144,9 @@ export function SetupWizard({ defaults, today, thisBillDue, nextBillDue, reserve
     error ??
     (show(2) && !fixedValid
       ? '고정지출 이름을 입력해 주세요.'
-      : show(2) && unclassified > 0
+      : show(3) && !bucketsValid
+        ? '예산 이름을 입력해 주세요.'
+        : show(2) && unclassified > 0
         ? `결제 수단을 고르지 않은 고정지출이 ${unclassified}건 있어요.\n고르기 전까지는 계좌 출금으로 계산해요.`
         : null)
 
@@ -274,35 +284,42 @@ export function SetupWizard({ defaults, today, thisBillDue, nextBillDue, reserve
             </div>
           </Bucket>
 
-          <Bucket
-            tone="green"
-            icon={BUCKET_ICONS.emergency}
-            name={
-              <>
-                예비비
-                <InfoTip title="예비비" lines={EMERGENCY_LINES} />
-              </>
-            }
-            amount={<MoneyInput label="예비비" value={emergencyAmount} onChange={setEmergencyAmount} className="w-36" />}
-          />
+          <Card aria-label="목적별 예산">
+            <Field
+              label={
+                <span className="flex items-center">
+                  목적별 예산
+                  <InfoTip title="목적별 예산" lines={BUCKET_LINES} />
+                </span>
+              }
+            >
+              <BucketList rows={buckets} onChange={setBuckets} />
+            </Field>
+          </Card>
 
           <Bucket
             highlight
             icon={BUCKET_ICONS.shopping}
             name={
               <>
-                쇼핑 예산 <span className="ml-1 text-xs font-normal text-muted">자동 계산</span>
+                나머지 <span className="ml-1 text-xs font-normal text-muted">자동 계산</span>
               </>
             }
-            amount={formatWon(budget.shopping)}
-            amountTone={budget.shoppingExhausted ? 'red' : 'deep'}
+            amount={formatWon(rest)}
+            amountTone={rest < 0 ? 'red' : 'deep'}
           />
         </>
       )}
 
       <BottomActions>
         <Message>
-          {show(3) && !message && budget.shoppingExhausted ? (
+          {show(3) && !message && !budget.shoppingExhausted && rest < 0 ? (
+            <>
+              목적별 예산이 {formatWon(-rest)}원 많아요.
+              <br />
+              금액을 줄여 주세요.
+            </>
+          ) : show(3) && !message && budget.shoppingExhausted ? (
             <>
               이번 달은 쇼핑 예산이 없어요.
               <br />
@@ -317,7 +334,7 @@ export function SetupWizard({ defaults, today, thisBillDue, nextBillDue, reserve
             다음
           </Button>
         ) : (
-          <Button onClick={submit} disabled={pending || !fixedValid}>
+          <Button onClick={submit} disabled={pending || !fixedValid || !bucketsValid}>
             {pending ? '저장 중…' : '저장'}
           </Button>
         )}
