@@ -116,7 +116,7 @@ export function CheckFlow({ options, staleDays }: Props) {
               ? `카드값에 ${won}원을 더했어요. ${formatWon(result.overAmount)}원은 다음 달에 빠져요`
               : `카드값에 ${won}원을 더했어요`
             : result.bucketName
-              ? `${result.bucketName}에서 ${won}원을 뺐어요`
+              ? `${result.bucketName} 예산에서 ${won}원을 뺐어요`
               : `쇼핑 예산에서 ${won}원을 뺐어요`,
       )
       reset()
@@ -169,7 +169,7 @@ export function CheckFlow({ options, staleDays }: Props) {
             ? `이번 달 쇼핑 예산을 ${formatWon(-shoppingRaw)}원 넘겼어요.`
             : option.id === null
               ? `남은 쇼핑 예산 ${formatWon(shopping)}원`
-              : `${option.name}에 ${formatWon(Math.max(Math.min(option.remaining, shopping), 0))}원 남았어요`}
+              : `${option.name} 예산에 ${formatWon(Math.max(Math.min(option.remaining, shopping), 0))}원 남았어요`}
         </p>
       </Card>
 

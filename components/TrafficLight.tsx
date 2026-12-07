@@ -82,7 +82,7 @@ export function TrafficLight({ notice, result, productName, onHold, onBuy, onEdi
             <p className="mt-3 text-sm text-muted">
               {bucket ? (
                 <>
-                  사고 나면 {bucket}에 <b className="text-green">{formatWon(result.bucketAfter)}원</b> 남아요.
+                  사고 나면 {bucket} 예산에 <b className="text-green">{formatWon(result.bucketAfter)}원</b> 남아요.
                 </>
               ) : (
                 <>
@@ -99,7 +99,7 @@ export function TrafficLight({ notice, result, productName, onHold, onBuy, onEdi
           {productName.trim() && <Fact label="상품" value={productName.trim()} />}
           <Fact label="가격" value={`${formatWon(result.price)}원`} />
           {bucket ? (
-            <Fact label={`${bucket}에 남은 돈`} value={`${formatWon(result.bucketRemaining)}원`} danger={result.bucketRemaining < 0} />
+            <Fact label={`${bucket} 예산에 남은 돈`} value={`${formatWon(result.bucketRemaining)}원`} danger={result.bucketRemaining < 0} />
           ) : (
             <Fact label="남은 쇼핑 예산" value={`${formatWon(result.shopping)}원`} />
           )}
