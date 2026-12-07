@@ -7,11 +7,12 @@ import { chooseInternal, decideInternal } from '@/lib/decisions'
 import type { ChooseInput } from '@/lib/validation'
 
 /** 가격 → 서버 기준 판정. DB 에 쓰지 않는다. */
-export async function decide(price: number): Promise<ActionResult<DecideResult>> {
+export async function decide(price: number, bucketId: number | null = null): Promise<ActionResult<DecideResult>> {
   return withUser(async (userId) => {
     if (!isValidPrice(price)) return { ok: false, error: 'INVALID_PRICE' }
+    if (bucketId !== null && !(Number.isInteger(bucketId) && bucketId > 0)) return { ok: false, error: 'INVALID' }
     try {
-      return await decideInternal(userId, price)
+      return await decideInternal(userId, price, bucketId)
     } catch (e) {
       console.error('[decide]', e)
       return { ok: false, error: 'DB' }

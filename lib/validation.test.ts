@@ -9,7 +9,7 @@ const valid = {
   thisBill: 1_024_984,
   nextBill: 772_358,
   livingTarget: 360_000,
-  emergencyAmount: 30_000,
+  buckets: [{ name: '예비비', amount: 30_000, kind: 'keep' as const }],
   fixed: [
     { name: '월세', amount: 650_000, method: 'account' },
     { name: '통신비', amount: 60_000, method: 'card' },
@@ -43,11 +43,41 @@ describe('saveMonthSchema', () => {
     expect(saveMonthSchema.safeParse({ ...valid, fixed: Array.from({ length: 30 }, (_, i) => ({ name: `항목${i}`, amount: 1, method: null })) }).success).toBe(true))
 })
 
+describe('saveMonthSchema: 목적별 예산', () => {
+  const b = (patch: object = {}) => ({ name: '외출', amount: 50_000, kind: 'spend', ...patch })
+  it('통 0개 통과', () => expect(saveMonthSchema.safeParse({ ...valid, buckets: [] }).success).toBe(true))
+  it('통 10개 통과, 11개 거부', () => {
+    expect(saveMonthSchema.safeParse({ ...valid, buckets: Array.from({ length: 10 }, () => b()) }).success).toBe(true)
+    fails({ buckets: Array.from({ length: 11 }, () => b()) })
+  })
+  it('이름 21자·공백만 거부', () => {
+    fails({ buckets: [b({ name: 'ㄱ'.repeat(21) })] })
+    fails({ buckets: [b({ name: '   ' })] })
+  })
+  it('모르는 종류 거부', () => fails({ buckets: [b({ kind: 'x' })] }))
+  it('음수 금액 거부', () => fails({ buckets: [b({ amount: -1 })] }))
+  it('종류별 합계 10억 초과 거부', () => {
+    fails({ buckets: [b({ amount: 600_000_000 }), b({ amount: 600_000_000 })] })
+    fails({ buckets: [b({ amount: 600_000_000, kind: 'keep' }), b({ amount: 600_000_000, kind: 'keep' })] })
+    expect(saveMonthSchema.safeParse({ ...valid, buckets: [b({ amount: 600_000_000 }), b({ amount: 600_000_000, kind: 'keep' })] }).success).toBe(true)
+  })
+  it('id 는 양의 정수만', () => {
+    fails({ buckets: [b({ id: 0 })] })
+    expect(saveMonthSchema.safeParse({ ...valid, buckets: [b({ id: 3 })] }).success).toBe(true)
+  })
+})
+
 describe('chooseSchema', () => {
   const ok = { id: 'V1StGXR8_Z5jdHi6B-myT', name: '코트', price: 189_000, choice: 'held' as const }
   const bad = (patch: object) => expect(chooseSchema.safeParse({ ...ok, ...patch }).success).toBe(false)
   it('정상 입력 통과', () => expect(chooseSchema.parse(ok)).toEqual(ok))
   it('이름 없음(null) 통과', () => expect(chooseSchema.parse({ ...ok, name: null }).name).toBeNull())
+  it('통 id: 정수·null·생략만', () => {
+    bad({ bucketId: 1.5 })
+    bad({ bucketId: 0 })
+    expect(chooseSchema.parse({ ...ok, bucketId: null }).bucketId).toBeNull()
+    expect(chooseSchema.parse({ ...ok, bucketId: 7 }).bucketId).toBe(7)
+  })
   it('공백 이름은 null 로', () => expect(chooseSchema.parse({ ...ok, name: '   ' }).name).toBeNull())
   it('이름 61자 실패', () => bad({ name: 'a'.repeat(61) }))
   it('id 20자 실패', () => bad({ id: 'a'.repeat(20) }))
