@@ -31,7 +31,7 @@ function ledger(cycle: ReturnType<typeof cycleFor>, bills: CardBill[], reserves:
   const budget = computeBudget({
     cash: cashflow.cash,
     livingTarget: LIVING,
-    emergencyAmount: EMERGENCY,
+    setAside: EMERGENCY,
     spentShopping: spent.total,
     deferred: spent.deferred,
     cycleDays: cycle.days,
@@ -40,8 +40,9 @@ function ledger(cycle: ReturnType<typeof cycleFor>, bills: CardBill[], reserves:
     shoppingRaw: budget.shoppingRaw,
     deferred: budget.deferred,
     livingTarget: LIVING,
-    emergencyAmount: EMERGENCY,
+    setAside: EMERGENCY,
     cycleDays: cycle.days,
+    daysLeft: cycle.days,
     nextCash: cashflow.nextCash,
     nextCycleDays: next.days,
   }

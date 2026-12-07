@@ -1,8 +1,8 @@
 import { describe, it, expect } from 'vitest'
-import { canBuy, computeBudget, decisionFor, isValidPrice, judge } from './budget'
+import { canBuy, computeBudget, decisionFor, isValidPrice, judge, forecastNext, splitShopping } from './budget'
 
 // 기획서 UI 시안 숫자: 월급 2,800,000 − 고정 1,350,000 − 카드 912,000 = 이번 주기 현금 538,000
-const base = { cash: 538_000, livingTarget: 360_000, emergencyAmount: 30_000, spentShopping: 0, cycleDays: 30 }
+const base = { cash: 538_000, livingTarget: 360_000, setAside: 30_000, spentShopping: 0, cycleDays: 30 }
 
 describe('computeBudget', () => {
   it('시안 숫자', () =>
@@ -52,11 +52,11 @@ describe('computeBudget', () => {
 })
 
 // 다음 달도 이번 달과 같은 숫자: 예상 현금 538,000 → 다음 달 쇼핑 148,000
-const ctx = { shoppingRaw: 148_000, deferred: 0, livingTarget: 360_000, emergencyAmount: 30_000, cycleDays: 30, nextCash: 538_000, nextCycleDays: 31 }
+const ctx = { shoppingRaw: 148_000, deferred: 0, livingTarget: 360_000, setAside: 30_000, cycleDays: 30, daysLeft: 30, nextCash: 538_000, nextCycleDays: 31 }
 
 describe('judge', () => {
   it('초과 → red. 현금이면 이번 달 생활비, 카드면 다음 달 생활비가 초과분만큼 깎인다', () =>
-    expect(judge(189_000, ctx)).toEqual({
+    expect(judge(189_000, ctx)).toMatchObject({
       verdict: 'red',
       overAmount: 41_000,
       reserve: 148_000,
@@ -71,7 +71,7 @@ describe('judge', () => {
     }))
 
   it('예산 안 → green, 카드로 내도 전액 이번 달 예산으로 묶는다', () =>
-    expect(judge(59_000, ctx)).toEqual({
+    expect(judge(59_000, ctx)).toMatchObject({
       verdict: 'green',
       overAmount: 0,
       reserve: 59_000,
@@ -147,7 +147,7 @@ describe('isValidPrice', () => {
 
 describe('decisionFor', () => {
   it('시안 숫자 189,000 → 빨강, 사기 전·후 생활비', () =>
-    expect(decisionFor(189_000, ctx)).toEqual({
+    expect(decisionFor(189_000, ctx)).toMatchObject({
       verdict: 'red',
       overAmount: 41_000,
       reserve: 148_000,
@@ -174,4 +174,52 @@ describe('decisionFor', () => {
     }))
   it('카드로 미룬 게 있으면 사기 전 생활비는 미룬 만큼 덜 깎여 있다', () =>
     expect(decisionFor(1, { ...ctx, shoppingRaw: -140_000, deferred: 100_000 })).toMatchObject({ livingNow: 320_000, livingAfter: 319_999 }))
+})
+
+describe('splitShopping', () => {
+  const b = (id: number, amount: number, spent: number) => ({ id, name: `b${id}`, amount, spent })
+  it('통이 없으면 나머지가 전체', () => expect(splitShopping(149_945, [])).toEqual({ buckets: [], rest: 149_945 }))
+  it('남은 돈과 나머지', () => {
+    const r = splitShopping(92_000, [b(1, 50_000, 0), b(2, 50_000, 58_000)])
+    expect(r.buckets.map((x) => x.remaining)).toEqual([50_000, -8_000])
+    expect(r.rest).toBe(42_000) // 넘친 8,000 은 나머지에서 빠진다
+  })
+  it('통 합계가 전체보다 크면 나머지가 음수', () => expect(splitShopping(30_000, [b(1, 50_000, 0)]).rest).toBe(-20_000))
+})
+
+describe('judge: 고른 통', () => {
+  const c = { shoppingRaw: 92_000, deferred: 0, livingTarget: 200_000, setAside: 100_000, cycleDays: 30, daysLeft: 6, nextCash: 702_571, nextCycleDays: 31, bucket: { name: '굿즈/취미', remaining: 20_000 } }
+  it('통 안이면 초록', () => expect(judge(20_000, c)).toMatchObject({ verdict: 'green', overBucket: 0, bucketAfter: 0, bucketOnly: false }))
+  it('통만 넘기면 빨강, 생활비 그대로', () =>
+    expect(judge(50_000, c)).toMatchObject({ verdict: 'red', bucketOnly: true, overBucket: 30_000, overAmount: 0, reserve: 50_000, livingAfter: 200_000, perDayDrop: 0, livingExhausted: false, nextLivingExhausted: false }))
+  it('전체를 넘기면 남은 날로 나눈다', () =>
+    expect(judge(152_000, c)).toMatchObject({ verdict: 'red', bucketOnly: false, overAmount: 60_000, overBucket: 132_000, perDayDrop: 10_000, reserve: 92_000 }))
+  it('통 남은 돈이 음수여도 초과액은 가격을 넘지 않는다', () =>
+    expect(judge(5_000, { ...c, bucket: { name: 'x', remaining: -8_000 } })).toMatchObject({ verdict: 'red', overBucket: 5_000, bucketOnly: true }))
+  it('통이 전체보다 넉넉해도 전체를 넘기면 빨강', () =>
+    expect(judge(100_000, { ...c, bucket: { name: 'x', remaining: 150_000 } })).toMatchObject({ verdict: 'red', bucketOnly: false, overAmount: 8_000 }))
+  it('마지막 날', () => expect(judge(152_000, { ...c, daysLeft: 1 }).perDayDrop).toBe(60_000))
+  it('통을 안 고르면 전체로 판정한다', () => {
+    const v = judge(92_000, { ...c, bucket: null })
+    expect(v).toMatchObject({ verdict: 'green', shoppingAfter: 0, bucketAfter: 0 })
+  })
+  it('통만 넘긴 빨강은 어떤 결제수단으로도 살 수 있다', () => {
+    const v = judge(50_000, c)
+    expect(canBuy(v, 'account') && canBuy(v, 'card')).toBe(true)
+  })
+})
+
+describe('다음 달', () => {
+  const c = { shoppingRaw: 92_000, deferred: 0, livingTarget: 200_000, setAside: 100_000, cycleDays: 30, daysLeft: 6, nextCash: 702_571, nextCycleDays: 31 }
+  it('forecastNext', () =>
+    expect(forecastNext({ nextCash: 702_571, livingTarget: 200_000, setAside: 100_000, nextCycleDays: 31 })).toEqual({ cash: 702_571, shoppingRaw: 402_571, living: 200_000, livingPerDay: 6_451 }))
+  it('다음 달 현금이 모자라면 생활비가 준다', () =>
+    expect(forecastNext({ nextCash: 250_000, livingTarget: 200_000, setAside: 100_000, nextCycleDays: 31 })).toMatchObject({ shoppingRaw: -50_000, living: 150_000 }))
+  it('다음 달 쇼핑 예산이 받으면 생활비는 안 준다', () =>
+    expect(judge(152_000, c)).toMatchObject({ nextLivingDrop: 0, nextPerDayDrop: 0, nextShoppingDrop: 60_000 }))
+  it('다음 달 생활비가 줄면 하루로 나눈다', () =>
+    expect(judge(152_000, { ...c, nextCash: 329_000 })).toMatchObject({ nextLivingDrop: 31_000, nextPerDayDrop: 1_000, nextShoppingDrop: 29_000 }))
+  it('judge 의 다음 달 생활비 = forecastNext', () => {
+    for (const nextCash of [702_571, 329_000, 100_000]) expect(judge(1, { ...c, nextCash }).nextLivingNow).toBe(forecastNext({ ...c, nextCash }).living)
+  })
 })
