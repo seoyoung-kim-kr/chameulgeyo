@@ -133,7 +133,8 @@ function HistoryRow({ item: d }: { item: HistoryItem }) {
         <div className="min-w-0 flex-1">
           <p className={clsx('truncate font-bold', !d.name && 'font-normal text-muted', canceled && 'text-muted')}>{d.name ?? '이름 없음'}</p>
           <p className="mt-1 text-xs text-muted">
-            {d.date} · {d.verdict === 'red' ? `예산 ${formatWon(d.overAmount)}원 초과` : '예산 안'}
+            {d.date}
+            {d.verdict !== 'red' ? ' · 예산 안' : d.overAmount > 0 ? ` · 예산 ${formatWon(d.overAmount)}원 초과` : ''}
             {!held && (d.paymentMethod === 'card' ? ' · 카드' : ' · 현금')}
             {d.bucketName && ` · ${d.bucketName}`}
           </p>

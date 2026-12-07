@@ -53,6 +53,7 @@ export type HomeViewProps = {
   /** 목적별 예산: 쓰는 통(남은 돈)·나머지·두는 통 */
   spendBuckets: { name: string; amount: number; remaining: number }[]
   restShopping: number
+  bucketOver: number
   keepBuckets: { name: string; amount: number }[]
   heldTotal: number
   /** 월급·고정지출·카드값을 가린다 (설정의 스위치) */
@@ -188,7 +189,7 @@ export function HomeView(p: HomeViewProps) {
         amount={formatWon(p.livingNow)}
         sub={`하루 ${formatWon(p.livingPerDay)}원`}
       />
-      <PurposeBudgets spend={p.spendBuckets} rest={p.restShopping} keep={p.keepBuckets} />
+      <PurposeBudgets spend={p.spendBuckets} rest={p.restShopping} over={p.bucketOver} keep={p.keepBuckets} />
 
       <p className="py-1 text-center text-sm text-muted">
         이번 달 아낀 돈 <span className="font-bold text-green">+{formatWon(p.heldTotal)}원</span>

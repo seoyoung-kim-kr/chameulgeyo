@@ -41,7 +41,7 @@ function toDefaults(
     livingTarget: base?.livingTarget ?? 0,
     // 이번 주기를 고칠 때만 id 를 싣는다. 직전 주기에서 복사한 통은 새 행으로 저장된다
     buckets: base
-      ? base.buckets.map((b) => ({ ...(current ? { id: b.id } : {}), name: b.name, amount: b.amount, kind: b.kind }))
+      ? base.buckets.map((b) => ({ ...(current && b.id > 0 ? { id: b.id } : {}), name: b.name, amount: b.amount, kind: b.kind }))
       : [{ name: '예비비', amount: 0, kind: 'keep' as const }],
     // 결제 수단이 없는 기존 항목은 미분류(null) 그대로 둔다. 임의로 카드로 보지 않는다
     fixed: (base?.fixed ?? []).map((f) => ({ name: f.name, amount: f.amount, method: f.paymentMethod })),

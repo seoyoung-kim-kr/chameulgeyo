@@ -48,6 +48,7 @@ async function HomeLoader() {
       livingPerDay={budget.livingPerDay}
       spendBuckets={home.split.buckets}
       restShopping={home.split.rest}
+      bucketOver={home.split.over}
       keepBuckets={month.buckets.filter((b) => b.kind === 'keep')}
       heldTotal={home.heldTotal}
       hideAmounts={home.settings.hideAmounts}

@@ -178,13 +178,27 @@ describe('decisionFor', () => {
 
 describe('splitShopping', () => {
   const b = (id: number, amount: number, spent: number) => ({ id, name: `b${id}`, amount, spent })
-  it('통이 없으면 나머지가 전체', () => expect(splitShopping(149_945, [])).toEqual({ buckets: [], rest: 149_945 }))
+  it('통이 없으면 나머지가 전체', () => expect(splitShopping(149_945, [])).toEqual({ buckets: [], rest: 149_945, over: 0 }))
   it('남은 돈과 나머지', () => {
     const r = splitShopping(92_000, [b(1, 50_000, 0), b(2, 50_000, 58_000)])
     expect(r.buckets.map((x) => x.remaining)).toEqual([50_000, -8_000])
     expect(r.rest).toBe(42_000) // 넘친 8,000 은 나머지에서 빠진다
   })
   it('통 합계가 전체보다 크면 나머지가 음수', () => expect(splitShopping(30_000, [b(1, 50_000, 0)]).rest).toBe(-20_000))
+  it('통 합계가 쇼핑 예산보다 많으면 over', () => expect(splitShopping(30_000, [b(1, 50_000, 0)]).over).toBe(20_000))
+  it('많이 사서 나머지가 음수가 된 것은 over 가 아니다', () => {
+    // 전체 100,000 을 A·B 5만씩. A 에서 70,000 을 샀다
+    const r = splitShopping(30_000, [b(1, 50_000, 70_000), b(2, 50_000, 0)])
+    expect(r.rest).toBe(-20_000)
+    expect(r.over).toBe(0)
+  })
+  it('나머지에서 산 금액도 over 에 넣지 않는다', () => {
+    // 전체 100,000, 통 80,000. 나머지로 50,000 을 샀다
+    const r = splitShopping(50_000, [b(1, 80_000, 0)], 50_000)
+    expect(r.rest).toBe(-30_000)
+    expect(r.over).toBe(0)
+  })
+  it('쇼핑 예산이 음수면 통 금액 전부가 over', () => expect(splitShopping(-30_000, [b(1, 50_000, 0)]).over).toBe(50_000))
 })
 
 describe('judge: 고른 통', () => {

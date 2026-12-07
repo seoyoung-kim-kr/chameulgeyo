@@ -108,7 +108,7 @@ function PastView({ p }: { p: PastCycle }) {
         amount={formatWon(budget.livingNow)}
         sub={`하루 ${formatWon(budget.livingPerDay)}원`}
       />
-      <PurposeBudgets spend={p.split.buckets} rest={p.split.rest} keep={month.buckets.filter((b) => b.kind === 'keep')} />
+      <PurposeBudgets spend={p.split.buckets} rest={p.split.rest} over={p.split.over} keep={month.buckets.filter((b) => b.kind === 'keep')} />
 
       <p className="py-1 text-center text-sm text-muted">
         아낀 돈 <span className="font-bold text-green">+{formatWon(p.heldTotal)}원</span> · 산 돈{' '}

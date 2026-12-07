@@ -73,12 +73,23 @@ export type ShoppingSplit = {
   buckets: BucketLeft[]
   /** 어느 통에도 넣지 않은 쇼핑 예산에 남은 돈. 넘친 통(음수)은 0 으로 세므로 넘친 만큼 여기서 준다. 음수일 수 있다 */
   rest: number
+  /** 통 금액 합계가 (아직 아무것도 안 샀을 때의) 쇼핑 예산보다 많은 금액. 0 이상. 많이 사서 나머지가 음수가 된 것과 구분한다 */
+  over: number
 }
 
-/** 쇼핑 예산(전체)을 쓰는 통별 남은 돈과 나머지로 나눈다. 전체 숫자는 바꾸지 않는다. */
-export function splitShopping(shoppingRaw: number, buckets: BucketSpend[]): ShoppingSplit {
+/**
+ * 쇼핑 예산(전체)을 쓰는 통별 남은 돈과 나머지로 나눈다. 전체 숫자는 바꾸지 않는다.
+ * spentTotal 은 이번 주기에 산 금액 전부(나머지에서 산 것 포함). 안 주면 통에서 산 금액 합계로 본다.
+ */
+export function splitShopping(shoppingRaw: number, buckets: BucketSpend[], spentTotal?: number): ShoppingSplit {
   const left = buckets.map((b) => ({ ...b, remaining: b.amount - b.spent }))
-  return { buckets: left, rest: shoppingRaw - left.reduce((sum, b) => sum + Math.max(b.remaining, 0), 0) }
+  const spent = spentTotal ?? buckets.reduce((sum, b) => sum + b.spent, 0)
+  const allocated = buckets.reduce((sum, b) => sum + b.amount, 0)
+  return {
+    buckets: left,
+    rest: shoppingRaw - left.reduce((sum, b) => sum + Math.max(b.remaining, 0), 0),
+    over: Math.max(allocated - Math.max(shoppingRaw + spent, 0), 0),
+  }
 }
 
 export type Forecast = {

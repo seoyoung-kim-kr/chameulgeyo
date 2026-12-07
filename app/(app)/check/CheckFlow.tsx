@@ -102,8 +102,8 @@ export function CheckFlow({ options, staleDays }: Props) {
     setError(null)
     const input =
       choice === 'held'
-        ? { id: decisionId, name: name.trim() || null, price: result.price, bucketId: option.id, choice: 'held' as const }
-        : { id: decisionId, name: name.trim() || null, price: result.price, bucketId: option.id, choice: 'bought' as const, paymentMethod: choice }
+        ? { id: decisionId, name: name.trim() || null, price: result.price, bucketId, choice: 'held' as const }
+        : { id: decisionId, name: name.trim() || null, price: result.price, bucketId, choice: 'bought' as const, paymentMethod: choice }
     startTransition(async () => {
       const res = await choose(input)
       if (!res.ok) return handleError(res.error)
@@ -169,7 +169,7 @@ export function CheckFlow({ options, staleDays }: Props) {
             ? `이번 달 쇼핑 예산을 ${formatWon(-shoppingRaw)}원 넘겼어요.`
             : option.id === null
               ? `남은 쇼핑 예산 ${formatWon(shopping)}원`
-              : `${option.name}에 ${formatWon(Math.min(option.remaining, shopping))}원 남았어요`}
+              : `${option.name}에 ${formatWon(Math.max(Math.min(option.remaining, shopping), 0))}원 남았어요`}
         </p>
       </Card>
 

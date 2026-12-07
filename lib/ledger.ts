@@ -31,6 +31,10 @@ export async function readMonth(q: Executor, userId: number, ym: string, lock = 
   if (!month) return null
   const fixed = await q.select().from(fixedExpenses).where(eq(fixedExpenses.monthId, month.id)).orderBy(asc(fixedExpenses.sort))
   const bucketRows = await q.select().from(buckets).where(eq(buckets.monthId, month.id)).orderBy(asc(buckets.sort), asc(buckets.id))
+  // 0006 적용 뒤 옛 코드가 만든 달에는 통이 없고 emergency_amount 만 있다. 예비비 한 줄로 읽는다 (저장하면 실제 행이 된다)
+  if (bucketRows.length === 0 && month.emergencyAmount > 0) {
+    return { ...month, fixed, buckets: [{ id: 0, monthId: month.id, name: '예비비', amount: month.emergencyAmount, kind: 'keep', sort: 0 }] }
+  }
   return { ...month, fixed, buckets: bucketRows }
 }
 
@@ -177,6 +181,7 @@ async function computeLedger(q: Executor, userId: number, s: Settings, cycle: Cy
   const split = splitShopping(
     budget.shoppingRaw,
     spendBuckets.map((b) => ({ id: b.id, name: b.name, amount: b.amount, spent: spentBy.get(b.id) ?? 0 })),
+    boughtTotal,
   )
   const today = todayKst()
   const daysLeft = inCycle(today, cycle) ? daysLeftIn(today, cycle) : 1

@@ -16,6 +16,8 @@ type Props = {
   spend: { name: string; amount: number; remaining: number }[]
   /** 어느 통에도 넣지 않은 쇼핑 예산에 남은 돈 */
   rest: number
+  /** 통 금액 합계가 쇼핑 예산보다 많은 금액 (0 이상) */
+  over: number
   /** 두는 돈: 안 쓰고 남겨 두는 통 */
   keep: { name: string; amount: number }[]
 }
@@ -26,7 +28,7 @@ type Props = {
  * - 두는 통 하나뿐이면 예전 예비비처럼 초록 통 카드 한 장 (0006 이전 사용자의 화면이 그대로다).
  * - 그 밖에는 카드 한 장에 쓰는 통(남은 돈 / 금액) · 나머지 · 두는 통 순서.
  */
-export function PurposeBudgets({ spend, rest, keep }: Props) {
+export function PurposeBudgets({ spend, rest, over, keep }: Props) {
   if (spend.length === 0 && keep.length === 0) return null
   if (spend.length === 0 && keep.length === 1) {
     return (
@@ -58,9 +60,9 @@ export function PurposeBudgets({ spend, rest, keep }: Props) {
           <Line key={i} name={b.name} value={formatWon(b.amount)} tone="green" />
         ))}
       </dl>
-      {spend.length > 0 && rest < 0 && (
+      {over > 0 && (
         <p className="mt-3 text-xs text-red">
-          목적별 예산이 {formatWon(-rest)}원 많아요.
+          목적별 예산이 {formatWon(over)}원 많아요.
           <br />
           금액을 줄여 주세요.
         </p>

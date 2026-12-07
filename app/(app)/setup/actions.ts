@@ -48,8 +48,9 @@ export async function saveMonth(input: SaveMonthInput): Promise<ActionResult> {
 
         // 마법사에 적는 숫자는 카드 앱의 실제 청구액(카드 고정지출 포함)이다. "산다"가 만들어 둔 행(미포함)을 물려받으면
         // 카드 고정지출이 한 번 더 빠지므로 포함으로 명시한다 (미리보기와 같은 계산)
-        await upsertCycleBill(tx, userId, cycle, cardDueDate(cycle, v.cardPayDay), { amount: v.thisBill, includesCardFixed: true, confirm: true })
-        await upsertCycleBill(tx, userId, next, cardDueDate(next, v.cardPayDay), { amount: v.nextBill, includesCardFixed: true, confirm: true })
+        // 0원은 "확인함"으로 치지 않는다. 0원 행을 만들면 나중에 "산다"가 만드는 행의 카드 고정지출 보정이 빠진다
+        await upsertCycleBill(tx, userId, cycle, cardDueDate(cycle, v.cardPayDay), { amount: v.thisBill, includesCardFixed: true, confirm: v.thisBill > 0 })
+        await upsertCycleBill(tx, userId, next, cardDueDate(next, v.cardPayDay), { amount: v.nextBill, includesCardFixed: true, confirm: v.nextBill > 0 })
 
         const setAside = v.buckets.filter((b) => b.kind === 'keep').reduce((sum, b) => sum + b.amount, 0)
 
