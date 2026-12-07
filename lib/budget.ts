@@ -127,7 +127,7 @@ export type Verdict = {
   shoppingAfter: number
   /** 현금으로 사면 이번 주기 생활비가 마이너스가 된다 → 그 선택을 막는다 */
   livingExhausted: boolean
-  /** 다음 주기 예상 생활비 (사기 전). 다음 달 월급·고정지출·생활비 목표·비상금은 이번 달과 같다고 본다 */
+  /** 다음 주기 예상 생활비 (사기 전). 다음 달 월급·고정지출·생활비 목표·두는 돈은 이번 달과 같다고 본다 */
   nextLivingNow: number
   /** 카드로 사서 넘긴 금액을 다음 달로 미루면 남는 다음 주기 생활비 */
   nextLivingAfter: number

@@ -199,10 +199,10 @@ function Choice({ label, blocked, blockedText, disabled, onClick }: { label: str
 /** 사실 한 줄. note 는 그 아래 풀이 (하루로 나누면 얼마인지) */
 function Fact({ label, value, danger, note }: { label: string; value: string; danger?: boolean; note?: string }) {
   return (
-    <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-      <dt className="shrink-0 text-muted">{label}</dt>
-      <dd className={clsx('min-w-0 truncate text-right font-bold', danger ? 'text-red' : 'text-ink')}>{value}</dd>
-      {note && <dd className={clsx('w-full text-right text-xs', danger ? 'text-red' : 'text-muted')}>{note}</dd>}
+    <div className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-3">
+      <dt className="break-keep text-muted">{label}</dt>
+      <dd className={clsx('max-w-52 truncate text-right font-bold', danger ? 'text-red' : 'text-ink')}>{value}</dd>
+      {note && <dd className={clsx('col-span-2 text-right text-xs', danger ? 'text-red' : 'text-muted')}>{note}</dd>}
     </div>
   )
 }
