@@ -68,6 +68,7 @@ export const months = pgTable(
     /** (구) 카드 확정일에 옮겨 적은 확정 금액. 계산에는 쓰지 않는다 */
     cardConfirmedAmount: integer('card_confirmed_amount'),
     livingTarget: integer('living_target').notNull(),
+    /** 두는 돈(buckets.kind = keep) 합계. 계산의 정본은 buckets 행이고, 이전 코드로 되돌려도 같게 적어 둔다 */
     emergencyAmount: integer('emergency_amount').notNull(),
     /** 월 설정 완료 시점의 쇼핑 예산 스냅샷 (홈 바의 기준) */
     shoppingBudgetStart: integer('shopping_budget_start').notNull(),
@@ -97,6 +98,30 @@ export const fixedExpenses = pgTable(
     index('fixed_expenses_month_idx').on(t.monthId),
     check('fixed_expenses_amount_nonneg', sql`${t.amount} >= 0`),
     check('fixed_expenses_payment_method', sql`${t.paymentMethod} is null or ${t.paymentMethod} in ('account', 'card')`),
+  ],
+)
+
+/**
+ * 목적별 예산의 통 하나 (주기마다 복사본, fixed_expenses 와 같은 방식).
+ * keep  = 두는 돈: 이번 달에 안 쓰고 남겨 두는 돈. 쇼핑 예산 계산에서 뺀다 (예전의 예비비).
+ * spend = 쓰는 돈: 쇼핑 예산(전체)을 나눈 것. 살 때 고르면 그 통의 남은 돈으로 판정한다 (lib/budget.ts splitShopping).
+ */
+export const buckets = pgTable(
+  'buckets',
+  {
+    id: serial('id').primaryKey(),
+    monthId: integer('month_id')
+      .notNull()
+      .references(() => months.id, { onDelete: 'cascade' }),
+    name: varchar('name', { length: 20 }).notNull(),
+    amount: integer('amount').notNull(),
+    kind: varchar('kind', { length: 5, enum: ['keep', 'spend'] }).notNull(),
+    sort: integer('sort').notNull(),
+  },
+  (t) => [
+    index('buckets_month_idx').on(t.monthId),
+    check('buckets_amount_nonneg', sql`${t.amount} >= 0`),
+    check('buckets_kind', sql`${t.kind} in ('keep', 'spend')`),
   ],
 )
 
@@ -137,6 +162,8 @@ export const decisions = pgTable(
       .notNull()
       .references(() => months.id, { onDelete: 'cascade' }),
     name: varchar('name', { length: 60 }),
+    /** 어느 쓰는 통에서 샀는지. null = 나머지(통을 고르지 않음, 통이 지워짐, 0006 이전 기록) */
+    bucketId: integer('bucket_id').references(() => buckets.id, { onDelete: 'set null' }),
     price: integer('price').notNull(),
     verdict: varchar('verdict', { length: 5, enum: ['red', 'green'] }).notNull(),
     choice: varchar('choice', { length: 6, enum: ['held', 'bought'] }).notNull(),

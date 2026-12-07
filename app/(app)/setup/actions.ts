@@ -1,11 +1,11 @@
 'use server'
 
-import { eq } from 'drizzle-orm'
+import { and, eq, inArray } from 'drizzle-orm'
 import { refresh } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { z } from 'zod'
 import { db } from '@/db'
-import { fixedExpenses, months, settings } from '@/db/schema'
+import { buckets, fixedExpenses, months, settings } from '@/db/schema'
 import { withUser, type ActionResult } from '@/lib/action'
 import { upsertCycleBill } from '@/lib/bills'
 import { computeBudget } from '@/lib/budget'
@@ -18,6 +18,8 @@ import { saveMonthSchema, type SaveMonthInput } from '@/lib/validation'
 /**
  * 월 설정 저장. settings → 이번 주기 months → fixed_expenses → 이번·다음 주기 카드 대금을 한 트랜잭션으로 쓴다.
  * - months 는 ym 기준 upsert. shopping_budget_start 는 insert 때만 정하고 재설정해도 유지한다.
+ * - 목적별 예산(buckets)은 id 를 유지하며 고친다: 지우고 다시 넣으면 구매 기록(decisions.bucket_id)의 연결이 끊긴다.
+ *   months.emergency_amount 에는 두는 돈 합계를 적어 둔다 (이전 코드로 되돌려도 계산이 같다).
  * - 카드 대금은 주기마다 한 건. 이미 있으면 금액만 바꾸고 출금일·출금 완료 여부는 유지한다 (lib/bills.ts).
  * 성공하면 서버에서 홈으로 redirect 한다 (돌아오지 않는다). 클라이언트에서 router.push('/') 하면
  * 이번 주기 설정 전에 홈이 /setup 으로 보냈던 화면이 Activity 에 보존돼 있다가 되살아나
@@ -46,10 +48,13 @@ export async function saveMonth(input: SaveMonthInput): Promise<ActionResult> {
 
         // 마법사에 적는 숫자는 카드 앱의 실제 청구액(카드 고정지출 포함)이다. "산다"가 만들어 둔 행(미포함)을 물려받으면
         // 카드 고정지출이 한 번 더 빠지므로 포함으로 명시한다 (미리보기와 같은 계산)
-        await upsertCycleBill(tx, userId, cycle, cardDueDate(cycle, v.cardPayDay), { amount: v.thisBill, includesCardFixed: true })
-        await upsertCycleBill(tx, userId, next, cardDueDate(next, v.cardPayDay), { amount: v.nextBill, includesCardFixed: true })
+        // 0원은 "확인함"으로 치지 않는다. 0원 행을 만들면 나중에 "산다"가 만드는 행의 카드 고정지출 보정이 빠진다
+        await upsertCycleBill(tx, userId, cycle, cardDueDate(cycle, v.cardPayDay), { amount: v.thisBill, includesCardFixed: true, confirm: v.thisBill > 0 })
+        await upsertCycleBill(tx, userId, next, cardDueDate(next, v.cardPayDay), { amount: v.nextBill, includesCardFixed: true, confirm: v.nextBill > 0 })
 
-        // 쇼핑 예산 스냅샷: 이번 주기 현금에서 생활비·비상금을 뺀 값 (산 것은 아직 없다고 본다)
+        const setAside = v.buckets.filter((b) => b.kind === 'keep').reduce((sum, b) => sum + b.amount, 0)
+
+        // 쇼핑 예산 스냅샷: 이번 주기 현금에서 생활비·두는 돈을 뺀 값 (산 것은 아직 없다고 본다)
         const reserves = await readReserves(tx, userId, { cardCutoffDay: v.cardCutoffDay, cardPayDay: v.cardPayDay }, cycle, next)
         const { cash } = computeCashflow({
           salary: v.salary,
@@ -62,7 +67,7 @@ export async function saveMonth(input: SaveMonthInput): Promise<ActionResult> {
         const { shopping } = computeBudget({
           cash,
           livingTarget: v.livingTarget,
-          emergencyAmount: v.emergencyAmount,
+          setAside,
           spentShopping: 0,
           cycleDays: cycle.days,
         })
@@ -78,13 +83,13 @@ export async function saveMonth(input: SaveMonthInput): Promise<ActionResult> {
             // (구) 컬럼. 계산에는 쓰지 않고, 이 주기의 다음 대금을 적어 둔다
             cardBalance: v.nextBill,
             livingTarget: v.livingTarget,
-            emergencyAmount: v.emergencyAmount,
+            emergencyAmount: setAside,
             shoppingBudgetStart: shopping,
           })
           .onConflictDoUpdate({
             target: [months.userId, months.ym],
             // 기간도 다시 적는다: 월급일을 바꿔 저장하면 이 주기 기간이 바뀐다
-            set: { cycleStart: cycle.start, cycleEnd: cycle.end, salary: v.salary, cardBalance: v.nextBill, livingTarget: v.livingTarget, emergencyAmount: v.emergencyAmount },
+            set: { cycleStart: cycle.start, cycleEnd: cycle.end, salary: v.salary, cardBalance: v.nextBill, livingTarget: v.livingTarget, emergencyAmount: setAside },
           })
           .returning({ id: months.id })
 
@@ -94,6 +99,22 @@ export async function saveMonth(input: SaveMonthInput): Promise<ActionResult> {
             .insert(fixedExpenses)
             .values(v.fixed.map((f, i) => ({ monthId: month.id, name: f.name, amount: f.amount, paymentMethod: f.method, sort: i })))
         }
+
+        // 통: 이 주기의 기존 행이면 고치고, 아니면 새로 넣고, 입력에 없는 기존 행은 지운다 (그 통의 구매는 FK 가 나머지로 돌린다).
+        // 이 주기 것이 아닌 id 는 무시하고 새 행으로 넣는다 (다른 주기·다른 사용자의 행을 건드리지 않는다)
+        const existing = new Set((await tx.select({ id: buckets.id }).from(buckets).where(eq(buckets.monthId, month.id))).map((b) => b.id))
+        const kept = new Set<number>()
+        for (const [sort, b] of v.buckets.entries()) {
+          const row = { name: b.name, amount: b.amount, kind: b.kind, sort }
+          if (b.id !== undefined && existing.has(b.id) && !kept.has(b.id)) {
+            kept.add(b.id)
+            await tx.update(buckets).set(row).where(and(eq(buckets.id, b.id), eq(buckets.monthId, month.id)))
+          } else {
+            await tx.insert(buckets).values({ monthId: month.id, ...row })
+          }
+        }
+        const gone = [...existing].filter((id) => !kept.has(id))
+        if (gone.length > 0) await tx.delete(buckets).where(and(eq(buckets.monthId, month.id), inArray(buckets.id, gone)))
       })
     } catch (e) {
       console.error('[saveMonth]', e)

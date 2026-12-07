@@ -92,6 +92,9 @@ export function isCutoffDay(date: string, cutoffDay: number): boolean {
   return d === clampDay(toYm(y, m), cutoffDay)
 }
 
+/** 다음 카드값을 이만큼(일) 확인하지 않으면 확인하라고 알린다 (홈 칩, 판정 화면 안내) */
+export const STALE_DAYS = 3
+
 /** 주기 끝까지 남은 날 수. 오늘과 마지막 날을 모두 포함한다. */
 export function daysLeft(date: string, c: Cycle): number {
   return (toEpoch(c.end) - toEpoch(date)) / DAY_MS + 1

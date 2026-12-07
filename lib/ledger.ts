@@ -5,10 +5,10 @@
 // 계산 자체는 lib/cashflow.ts · lib/budget.ts 의 순수 함수가 한다.
 import { and, asc, eq, gte, isNull, lte, not, or } from 'drizzle-orm'
 import { db } from '@/db'
-import { cardBills, decisions, fixedExpenses, months, settings } from '@/db/schema'
-import { computeBudget, type Budget } from './budget'
+import { buckets, cardBills, decisions, fixedExpenses, months, settings } from '@/db/schema'
+import { computeBudget, splitShopping, type Budget, type JudgeContext, type ShoppingSplit } from './budget'
 import { computeCashflow, type CardBill, type Cashflow, type Reserve } from './cashflow'
-import { cycleFor, daysBetween, inCycle, nextCycle, statementDueDate, todayKst, type Cycle } from './cycle'
+import { cycleFor, daysBetween, daysLeft as daysLeftIn, inCycle, nextCycle, statementDueDate, todayKst, type Cycle } from './cycle'
 
 export type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0]
 export type Executor = typeof db | Tx
@@ -16,7 +16,8 @@ export type Executor = typeof db | Tx
 export type Settings = { payDay: number; cardCutoffDay: number; cardPayDay: number; hideAmounts: boolean }
 export const DEFAULT_SETTINGS: Settings = { payDay: 5, cardCutoffDay: 24, cardPayDay: 5, hideAmounts: false }
 
-export type MonthRow = typeof months.$inferSelect & { fixed: (typeof fixedExpenses.$inferSelect)[] }
+export type BucketRow = typeof buckets.$inferSelect
+export type MonthRow = typeof months.$inferSelect & { fixed: (typeof fixedExpenses.$inferSelect)[]; /** 목적별 예산 (sort 순) */ buckets: BucketRow[] }
 export type CardBillRow = typeof cardBills.$inferSelect
 
 export async function readSettings(q: Executor, userId: number): Promise<Settings | null> {
@@ -29,7 +30,12 @@ export async function readMonth(q: Executor, userId: number, ym: string, lock = 
   const [month] = lock ? await base.for('update') : await base
   if (!month) return null
   const fixed = await q.select().from(fixedExpenses).where(eq(fixedExpenses.monthId, month.id)).orderBy(asc(fixedExpenses.sort))
-  return { ...month, fixed }
+  const bucketRows = await q.select().from(buckets).where(eq(buckets.monthId, month.id)).orderBy(asc(buckets.sort), asc(buckets.id))
+  // 0006 적용 뒤 옛 코드가 만든 달에는 통이 없고 emergency_amount 만 있다. 예비비 한 줄로 읽는다 (저장하면 실제 행이 된다)
+  if (bucketRows.length === 0 && month.emergencyAmount > 0) {
+    return { ...month, fixed, buckets: [{ id: 0, monthId: month.id, name: '예비비', amount: month.emergencyAmount, kind: 'keep', sort: 0 }] }
+  }
+  return { ...month, fixed, buckets: bucketRows }
 }
 
 /** from ~ to (포함) 사이에 출금일이 있는 대금, 출금일 순 */
@@ -70,6 +76,12 @@ export type Ledger = {
   boughtCard: number
   /** 이번·다음 주기 대금에 들어갈 카드 결제 준비금 (앱에서 산 것, 출금일 기준) */
   reserves: ReserveRow[]
+  /** 두는 돈 합계 (목적별 예산 중 keep) */
+  setAside: number
+  /** 쓰는 통별 남은 돈과 나머지 */
+  split: ShoppingSplit
+  /** 오늘부터 주기 마지막 날까지 (둘 다 포함). 오늘이 주기 밖이면(지난 주기) 1 */
+  daysLeft: number
 }
 
 /**
@@ -125,9 +137,13 @@ async function computeLedger(q: Executor, userId: number, s: Settings, cycle: Cy
       canceledAt: decisions.canceledAt,
       paymentMethod: decisions.paymentMethod,
       reserveAmount: decisions.reserveAmount,
+      bucketId: decisions.bucketId,
     })
     .from(decisions)
     .where(and(eq(decisions.userId, userId), eq(decisions.monthId, month.id), stillConsumed))
+  const spendBuckets = month.buckets.filter((b) => b.kind === 'spend')
+  /** 쓰는 통별 산 금액. 통이 없는 구매(null·지워진 통·두는 돈으로 바뀐 통)는 세지 않는다 = 나머지에서 빠진다 */
+  const spentBy = new Map<number, number>(spendBuckets.map((b) => [b.id, 0]))
   let boughtTotal = 0
   let boughtKept = 0
   let heldTotal = 0
@@ -136,6 +152,7 @@ async function computeLedger(q: Executor, userId: number, s: Settings, cycle: Cy
   for (const d of chosen) {
     if (d.choice === 'bought') {
       boughtTotal += d.price
+      if (d.bucketId !== null && spentBy.has(d.bucketId)) spentBy.set(d.bucketId, spentBy.get(d.bucketId)! + d.price)
       deferred += d.price - reservedOf(d)
       if (d.paymentMethod !== 'account') boughtCard += d.price
       if (!d.canceledAt) boughtKept += d.price
@@ -152,15 +169,44 @@ async function computeLedger(q: Executor, userId: number, s: Settings, cycle: Cy
     nextCycle: next,
     reserves,
   })
+  const setAside = month.buckets.filter((b) => b.kind === 'keep').reduce((sum, b) => sum + b.amount, 0)
   const budget = computeBudget({
     cash: cashflow.cash,
     livingTarget: month.livingTarget,
-    emergencyAmount: month.emergencyAmount,
+    setAside,
     spentShopping: boughtTotal,
     deferred,
     cycleDays: cycle.days,
   })
-  return { settings: s, cycle, next, month, bills, cashflow, budget, boughtTotal, boughtKept, heldTotal, boughtCard, reserves }
+  const split = splitShopping(
+    budget.shoppingRaw,
+    spendBuckets.map((b) => ({ id: b.id, name: b.name, amount: b.amount, spent: spentBy.get(b.id) ?? 0 })),
+    boughtTotal,
+  )
+  const today = todayKst()
+  const daysLeft = inCycle(today, cycle) ? daysLeftIn(today, cycle) : 1
+  return { settings: s, cycle, next, month, bills, cashflow, budget, boughtTotal, boughtKept, heldTotal, boughtCard, reserves, setAside, split, daysLeft }
+}
+
+/**
+ * 판정 문맥. bucketId 가 null 이면 나머지(쇼핑 예산 전체)로 판정한다.
+ * 이번 주기의 쓰는 통이 아닌 id 면 null (다른 사용자·다른 주기·두는 돈 통 → 호출하는 쪽이 거부한다).
+ * /check 화면의 미리보기와 서버 판정·저장이 이 함수 하나를 쓴다.
+ */
+export function judgeContextOf(ledger: Ledger, bucketId: number | null): JudgeContext | null {
+  const bucket = bucketId === null ? null : ledger.split.buckets.find((b) => b.id === bucketId)
+  if (bucket === undefined) return null
+  return {
+    shoppingRaw: ledger.budget.shoppingRaw,
+    deferred: ledger.budget.deferred,
+    livingTarget: ledger.month.livingTarget,
+    setAside: ledger.setAside,
+    cycleDays: ledger.cycle.days,
+    daysLeft: ledger.daysLeft,
+    bucket: bucket ? { name: bucket.name, remaining: bucket.remaining } : null,
+    nextCash: ledger.cashflow.nextCash,
+    nextCycleDays: ledger.next.days,
+  }
 }
 
 /**

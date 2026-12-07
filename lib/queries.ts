@@ -1,7 +1,7 @@
 import 'server-only'
 import { and, desc, eq, lt } from 'drizzle-orm'
 import { db } from '@/db'
-import { decisions, months, settings } from '@/db/schema'
+import { buckets, decisions, months, settings } from '@/db/schema'
 import { cycleFor, daysBetween, isCutoffDay, nextCycle, prevYm, todayKst, type Cycle } from './cycle'
 import {
   DEFAULT_SETTINGS,
@@ -137,6 +137,8 @@ export type History = {
   boughtTotal: number
   /** 최신순 */
   items: DecisionRow[]
+  /** 그 주기의 쓰는 통 이름 (id → 이름). 지워진 통은 없다 */
+  bucketNames: Record<number, string>
 }
 
 const YM_RE = /^[0-9]{4}-(0[1-9]|1[0-2])$/
@@ -161,13 +163,18 @@ export async function getHistory(ym: string | undefined): Promise<History> {
         .orderBy(desc(decisions.decidedAt))
     : []
 
+  const bucketRows = month
+    ? await db.select({ id: buckets.id, name: buckets.name }).from(buckets).where(and(eq(buckets.monthId, month.id), eq(buckets.kind, 'spend')))
+    : []
+  const bucketNames = Object.fromEntries(bucketRows.map((b) => [b.id, b.name]))
+
   let heldTotal = 0
   let boughtTotal = 0
   for (const d of items) {
     if (d.choice === 'held') heldTotal += d.price
     else if (!d.canceledAt) boughtTotal += d.price
   }
-  return { ym: target, heldTotal, boughtTotal, items }
+  return { ym: target, heldTotal, boughtTotal, items, bucketNames }
 }
 
 /** 설정이 저장된 주기 목록 (ym 내림차순) */

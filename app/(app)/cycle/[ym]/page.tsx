@@ -9,7 +9,8 @@ import { shortDate } from '@/lib/cycle'
 import { formatWon } from '@/lib/format'
 import { getPastCycle, type PastCycle } from '@/lib/queries'
 import { InfoTip } from '@/components/InfoTip'
-import { CASH_LINES, EMERGENCY_LINES, LIVING_LINES, MASK, Term, range, shoppingLines } from '../../HomeView'
+import { PurposeBudgets } from '@/components/PurposeBudgets'
+import { CASH_LINES, LIVING_LINES, MASK, Term, range, shoppingLines } from '../../HomeView'
 
 // 지난 주기 보기 (읽기 전용). 이번 주기 홈(/)과 라우트를 나눈 이유: 홈은 설정 마법사·판정 진입이 걸려 있고
 // Activity 로 보존되는 화면이라, 지난 주기 상태가 섞이지 않게 한다.
@@ -107,17 +108,7 @@ function PastView({ p }: { p: PastCycle }) {
         amount={formatWon(budget.livingNow)}
         sub={`하루 ${formatWon(budget.livingPerDay)}원`}
       />
-      <Bucket
-        tone="green"
-        icon={BUCKET_ICONS.emergency}
-        name={
-          <>
-            예비비
-            <InfoTip title="예비비" lines={EMERGENCY_LINES} />
-          </>
-        }
-        amount={formatWon(month.emergencyAmount)}
-      />
+      <PurposeBudgets spend={p.split.buckets} rest={p.split.rest} over={p.split.over} keep={month.buckets.filter((b) => b.kind === 'keep')} />
 
       <p className="py-1 text-center text-sm text-muted">
         아낀 돈 <span className="font-bold text-green">+{formatWon(p.heldTotal)}원</span> · 산 돈{' '}

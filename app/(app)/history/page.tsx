@@ -35,6 +35,7 @@ async function HistoryLoader({ searchParams }: Pick<PageProps<'/history'>, 'sear
   const items: HistoryItem[] = history.items.map((d) => ({
     id: d.id,
     name: d.name,
+    bucketName: d.bucketId === null ? null : (history.bucketNames[d.bucketId] ?? null),
     price: d.price,
     verdict: d.verdict,
     choice: d.choice,

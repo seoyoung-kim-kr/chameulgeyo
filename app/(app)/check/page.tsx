@@ -3,7 +3,8 @@ import { Suspense } from 'react'
 import { buttonClass } from '@/components/Button'
 import { BottomActions, Card, Screen } from '@/components/Screen'
 import { getHomeData } from '@/lib/queries'
-import { CheckFlow } from './CheckFlow'
+import { judgeContextOf } from '@/lib/ledger'
+import { CheckFlow, type CheckOption } from './CheckFlow'
 
 // 제목·닫기는 정적 셸, 쇼핑 예산은 <Suspense> 안에서 요청마다 읽는다.
 export default function CheckPage() {
@@ -41,20 +42,12 @@ async function CheckLoader() {
       </>
     )
   }
-  const { budget, month, cycle, next, cashflow } = home
-  return (
-    <CheckFlow
-      ctx={{
-        shoppingRaw: budget.shoppingRaw,
-        deferred: budget.deferred,
-        livingTarget: month.livingTarget,
-        emergencyAmount: month.emergencyAmount,
-        cycleDays: cycle.days,
-        nextCash: cashflow.nextCash,
-        nextCycleDays: next.days,
-      }}
-    />
-  )
+  // 나머지(통을 고르지 않음)가 첫 선택지. 통마다 판정 문맥을 서버에서 만들어 넘긴다 (서버 판정과 같은 함수)
+  const options: CheckOption[] = [
+    { id: null, name: '나머지', remaining: home.split.rest, ctx: judgeContextOf(home, null)! },
+    ...home.split.buckets.map((b) => ({ id: b.id, name: b.name, remaining: b.remaining, ctx: judgeContextOf(home, b.id)! })),
+  ]
+  return <CheckFlow options={options} staleDays={home.nextBillStaleDays} />
 }
 
 function CheckSkeleton() {

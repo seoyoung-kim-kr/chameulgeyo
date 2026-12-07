@@ -6,3 +6,4 @@
 - 구현 계획: https://app.notion.com/p/40ef4aa2972181c99e9fedcf7238dcde
 - 3차 계획 (2026-11-06, 결제수단·예산 초과·설정 UX): https://app.notion.com/p/410f4aa2972181d88ad0d381f01b66d2
 - 후속 작업 (2026-11-06): https://app.notion.com/p/410f4aa29721816a9982e42e8a3f2849
+- 4차 계획 (2026-12-07, 목적별 예산·판정 보강): https://app.notion.com/p/42ff4aa2972181a8b2e0d413a1476656
