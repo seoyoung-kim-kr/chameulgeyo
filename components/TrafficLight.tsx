@@ -106,6 +106,7 @@ export function TrafficLight({ notice, result, productName, onHold, onBuy, onEdi
           {total && (
             <>
               <Fact
+                stack
                 label="카드로 사면 다음 달 생활비"
                 value={`${formatWon(result.nextLivingNow)} → ${formatWon(result.nextLivingAfter)}원`}
                 danger={result.nextLivingExhausted}
@@ -114,6 +115,7 @@ export function TrafficLight({ notice, result, productName, onHold, onBuy, onEdi
                   : `다음 달 쇼핑 예산이 ${formatWon(result.nextShoppingDrop)}원 줄어요`}
               />
               <Fact
+                stack
                 label="생활비를 줄이면 이번 달 생활비"
                 value={`${formatWon(result.livingNow)} → ${formatWon(result.livingAfter)}원`}
                 danger={result.livingExhausted}
@@ -196,13 +198,13 @@ function Choice({ label, blocked, blockedText, disabled, onClick }: { label: str
   )
 }
 
-/** 사실 한 줄. note 는 그 아래 풀이 (하루로 나누면 얼마인지) */
-function Fact({ label, value, danger, note }: { label: string; value: string; danger?: boolean; note?: string }) {
+/** 사실 한 줄. note 는 그 아래 풀이 (하루로 나누면 얼마인지). stack 이면 라벨이 길어서 값을 아랫줄로 내린다 */
+function Fact({ label, value, danger, note, stack }: { label: string; value: string; danger?: boolean; note?: string; stack?: boolean }) {
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-3">
+    <div className={clsx('grid items-baseline gap-x-3', stack ? 'grid-cols-1 gap-y-1' : 'grid-cols-[minmax(0,1fr)_auto]')}>
       <dt className="break-keep text-muted">{label}</dt>
-      <dd className={clsx('max-w-52 truncate text-right font-bold', danger ? 'text-red' : 'text-ink')}>{value}</dd>
-      {note && <dd className={clsx('col-span-2 text-right text-xs', danger ? 'text-red' : 'text-muted')}>{note}</dd>}
+      <dd className={clsx('text-right font-bold', !stack && 'max-w-52 truncate', danger ? 'text-red' : 'text-ink')}>{value}</dd>
+      {note && <dd className={clsx('text-right text-xs', !stack && 'col-span-2', danger ? 'text-red' : 'text-muted')}>{note}</dd>}
     </div>
   )
 }
