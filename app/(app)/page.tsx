@@ -1,4 +1,5 @@
 import { Suspense } from 'react'
+import { forecastNext } from '@/lib/budget'
 import { inCycle } from '@/lib/cycle'
 import { getHomeData } from '@/lib/queries'
 import { HomeView } from './HomeView'
@@ -35,7 +36,7 @@ async function HomeLoader() {
       nextBillStaleDays={home.nextBillStaleDays}
       isCutoff={home.isCutoff}
       cash={cashflow.cash}
-      nextCash={cashflow.nextCash}
+      forecast={forecastNext({ nextCash: cashflow.nextCash, livingTarget: month.livingTarget, setAside: home.setAside, nextCycleDays: next.days })}
       shopping={budget.shopping}
       shoppingRaw={budget.shoppingRaw}
       shoppingExhausted={budget.shoppingExhausted}
@@ -45,7 +46,9 @@ async function HomeLoader() {
       boughtTotal={home.boughtTotal}
       livingNow={budget.livingNow}
       livingPerDay={budget.livingPerDay}
-      emergencyAmount={month.emergencyAmount}
+      spendBuckets={home.split.buckets}
+      restShopping={home.split.rest}
+      keepBuckets={month.buckets.filter((b) => b.kind === 'keep')}
       heldTotal={home.heldTotal}
       hideAmounts={home.settings.hideAmounts}
       previousYm={home.previousYm}

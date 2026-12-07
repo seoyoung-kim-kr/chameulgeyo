@@ -2,7 +2,7 @@ import clsx from 'clsx'
 import type { ReactNode } from 'react'
 import { IoBagHandle, IoHeart, IoRestaurant, IoUmbrella } from 'react-icons/io5'
 
-/** 통마다 다른 아이콘. 쇼핑 = 쇼핑백, 생활비 = 식사, 예비비 = 우산(비 올 때 쓰는 돈) */
+/** 통마다 다른 아이콘. 쇼핑 = 쇼핑백, 생활비 = 식사, 두는 돈 = 우산(비 올 때 쓰는 돈) */
 export const BUCKET_ICONS = {
   shopping: <IoBagHandle />,
   living: <IoRestaurant />,

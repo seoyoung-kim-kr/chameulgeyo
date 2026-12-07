@@ -6,7 +6,9 @@ import { useRouter } from 'next/navigation'
 import { useLayoutEffect, useState, useTransition, type FormEvent } from 'react'
 import { Button } from '@/components/Button'
 import { TextInput } from '@/components/Field'
+import { Chip } from '@/components/Chip'
 import { BottomActions, Card, Message } from '@/components/Screen'
+import { StaleBillNotice } from '@/components/StaleBillNotice'
 import { Keypad } from '@/components/Keypad'
 import { TrafficLight } from '@/components/TrafficLight'
 import { useToast } from '@/components/Toast'
@@ -15,7 +17,15 @@ import { formatWon } from '@/lib/format'
 import { DECISION_NAME_MAX } from '@/lib/validation'
 import { choose, decide } from './actions'
 
-type Props = { ctx: JudgeContext }
+/** 고를 수 있는 예산 하나. id null = 나머지 (어느 통에도 넣지 않은 쇼핑 예산) */
+export type CheckOption = { id: number | null; name: string; remaining: number; ctx: JudgeContext }
+
+type Props = {
+  /** 첫 항목이 나머지. 쓰는 통이 없으면 나머지 하나뿐이고 고르는 줄을 보이지 않는다 */
+  options: CheckOption[]
+  /** 다음 카드값을 마지막으로 확인한 날로부터 지난 일수 (null = 적은 적 없음) */
+  staleDays: number | null
+}
 
 const PRICE_DIGITS = String(PRICE_MAX).length
 
@@ -28,7 +38,11 @@ const ERRORS: Record<string, string> = {
 }
 
 /** 가격 입력 → 판정 → 선택. 판정은 같은 순수 함수로 즉시 미리 보여주고 서버 응답으로 교체한다. */
-export function CheckFlow({ ctx }: Props) {
+export function CheckFlow({ options, staleDays }: Props) {
+  const [bucketId, setBucketId] = useState<number | null>(null)
+  // 고른 통이 서버 새로고침으로 사라졌으면 나머지로 돌아간다
+  const option = options.find((o) => o.id === bucketId) ?? options[0]
+  const { ctx } = option
   const { shoppingRaw } = ctx
   const router = useRouter()
   const toast = useToast()
@@ -48,6 +62,7 @@ export function CheckFlow({ ctx }: Props) {
 
   const reset = () => {
     setStep('input')
+    setBucketId(null)
     setName('')
     setValue('')
     setResult(null)
@@ -74,7 +89,7 @@ export function CheckFlow({ ctx }: Props) {
     setDecisionId(nanoid())
     setStep('verdict')
     startTransition(async () => {
-      const res = await decide(price)
+      const res = await decide(price, option.id)
       if (!res.ok) return handleError(res.error)
       setResult(res.data)
       setConfirmed(true)
@@ -87,8 +102,8 @@ export function CheckFlow({ ctx }: Props) {
     setError(null)
     const input =
       choice === 'held'
-        ? { id: decisionId, name: name.trim() || null, price: result.price, choice: 'held' as const }
-        : { id: decisionId, name: name.trim() || null, price: result.price, choice: 'bought' as const, paymentMethod: choice }
+        ? { id: decisionId, name: name.trim() || null, price: result.price, bucketId: option.id, choice: 'held' as const }
+        : { id: decisionId, name: name.trim() || null, price: result.price, bucketId: option.id, choice: 'bought' as const, paymentMethod: choice }
     startTransition(async () => {
       const res = await choose(input)
       if (!res.ok) return handleError(res.error)
@@ -100,7 +115,9 @@ export function CheckFlow({ ctx }: Props) {
             ? result.overAmount > 0
               ? `카드값에 ${won}원을 더했어요. ${formatWon(result.overAmount)}원은 다음 달에 빠져요`
               : `카드값에 ${won}원을 더했어요`
-            : `쇼핑 예산에서 ${won}원을 뺐어요`,
+            : result.bucketName
+              ? `${result.bucketName}에서 ${won}원을 뺐어요`
+              : `쇼핑 예산에서 ${won}원을 뺐어요`,
       )
       reset()
       router.push('/')
@@ -110,6 +127,7 @@ export function CheckFlow({ ctx }: Props) {
   if (step === 'verdict' && result) {
     return (
       <TrafficLight
+        notice={<StaleBillNotice days={staleDays} />}
         result={result}
         productName={name}
         pending={pending}
@@ -124,7 +142,21 @@ export function CheckFlow({ ctx }: Props) {
 
   return (
     <form onSubmit={judgeNow} className="contents">
+      <StaleBillNotice days={staleDays} />
       <TextInput aria-label="상품 이름 (선택)" placeholder="상품 이름 (선택)" maxLength={DECISION_NAME_MAX} value={name} onChange={(e) => setName(e.target.value)} />
+
+      {options.length > 1 && (
+        <div role="radiogroup" aria-label="어떤 예산으로 살까요?" className="flex flex-col gap-2">
+          <p className="text-sm text-muted">어떤 예산으로 살까요?</p>
+          <div className="flex flex-wrap gap-2">
+            {options.map((o) => (
+              <Chip key={o.id ?? 'rest'} role="radio" aria-checked={o.id === option.id} variant={o.id === option.id ? 'solid' : 'ghost'} className={o.id === option.id ? 'font-bold' : undefined} onClick={() => setBucketId(o.id)}>
+                {o.name}
+              </Chip>
+            ))}
+          </div>
+        </div>
+      )}
 
       <Card tone="tint" className="text-center">
         <p className="text-sm text-muted">가격</p>
@@ -133,7 +165,11 @@ export function CheckFlow({ ctx }: Props) {
           <span className="ml-0.5 text-base font-normal text-muted">원</span>
         </p>
         <p className={clsx('mt-2 text-xs', shoppingRaw < 0 ? 'text-red' : 'text-muted')}>
-          {shoppingRaw < 0 ? `이번 달 쇼핑 예산을 ${formatWon(-shoppingRaw)}원 넘겼어요.` : `남은 쇼핑 예산 ${formatWon(shopping)}원`}
+          {shoppingRaw < 0
+            ? `이번 달 쇼핑 예산을 ${formatWon(-shoppingRaw)}원 넘겼어요.`
+            : option.id === null
+              ? `남은 쇼핑 예산 ${formatWon(shopping)}원`
+              : `${option.name}에 ${formatWon(Math.min(option.remaining, shopping))}원 남았어요`}
         </p>
       </Card>
 

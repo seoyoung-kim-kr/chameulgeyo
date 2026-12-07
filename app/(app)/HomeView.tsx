@@ -2,21 +2,17 @@ import clsx from 'clsx'
 import Link from 'next/link'
 import { BUCKET_ICONS, Bucket } from '@/components/Bucket'
 import { InfoTip } from '@/components/InfoTip'
+import { NextForecast } from '@/components/NextForecast'
+import { PurposeBudgets } from '@/components/PurposeBudgets'
+import type { Forecast } from '@/lib/budget'
 import { buttonClass } from '@/components/Button'
 import { BottomActions, Card, Screen } from '@/components/Screen'
-import { shortDate } from '@/lib/cycle'
+import { shortDate, STALE_DAYS } from '@/lib/cycle'
 import { formatWon } from '@/lib/format'
-
-/** 다음 카드값을 이만큼 안 옮겨 적으면 확인하라고 알린다 */
-const STALE_DAYS = 3
 
 /** ⓘ 설명. 한 문장이 한 줄 */
 export const CASH_LINES = ['월급에서 고정지출과 카드값을 제외한 금액이에요.']
-export const BUCKET_LINES = [
-  '통장을 나눠 쓰듯 돈을 목적별로 나눠요.',
-  '"사기 전에 확인"을 켠 예산은 살 때 고를 수 있어요.',
-  '끈 예산은 안 쓰고 두는 돈이라 판정에서 빼요.',
-]
+export { BUCKET_LINES } from '@/components/PurposeBudgets'
 export const LIVING_LINES = ['쇼핑 예산을 넘겨서 현금으로 산 만큼 줄어요.', '카드로 산 건 다음 달 카드값으로 빠져요.']
 
 /** 가린 금액 자리. 자릿수가 드러나지 않게 길이를 고정한다 */
@@ -41,7 +37,8 @@ export type HomeViewProps = {
   isCutoff: boolean
   /** 이번 달 배분할 돈 (현금): 월급 − 고정지출 − 카드값 */
   cash: number
-  nextCash: number
+  /** 다음 달 예상 (배분할 돈·생활비·쇼핑 예산) */
+  forecast: Forecast
   shopping: number
   shoppingRaw: number
   shoppingExhausted: boolean
@@ -53,7 +50,10 @@ export type HomeViewProps = {
   boughtTotal: number
   livingNow: number
   livingPerDay: number
-  emergencyAmount: number
+  /** 목적별 예산: 쓰는 통(남은 돈)·나머지·두는 통 */
+  spendBuckets: { name: string; amount: number; remaining: number }[]
+  restShopping: number
+  keepBuckets: { name: string; amount: number }[]
   heldTotal: number
   /** 월급·고정지출·카드값을 가린다 (설정의 스위치) */
   hideAmounts: boolean
@@ -154,15 +154,13 @@ export function HomeView(p: HomeViewProps) {
               못 남긴 만큼 다음 월급에서 더 빠져요.
             </p>
           )}
-          <p>
-            다음 주기({range(p.nextStart, p.nextEnd)}) 예상 현금{' '}
-            <b className={p.nextCash < 0 ? 'text-red' : 'text-ink'}>{formatWon(p.nextCash)}원</b>
-          </p>
           <Link href="/card" className="self-end font-bold text-deep active:opacity-70">
             카드값 고치기 ›
           </Link>
         </div>
       </Card>
+
+      <NextForecast range={range(p.nextStart, p.nextEnd)} forecast={p.forecast} />
 
       <Bucket
         highlight
@@ -190,17 +188,7 @@ export function HomeView(p: HomeViewProps) {
         amount={formatWon(p.livingNow)}
         sub={`하루 ${formatWon(p.livingPerDay)}원`}
       />
-      <Bucket
-        tone="green"
-        icon={BUCKET_ICONS.emergency}
-        name={
-          <>
-            예비비
-            <InfoTip title="예비비" lines={EMERGENCY_LINES} />
-          </>
-        }
-        amount={formatWon(p.emergencyAmount)}
-      />
+      <PurposeBudgets spend={p.spendBuckets} rest={p.restShopping} keep={p.keepBuckets} />
 
       <p className="py-1 text-center text-sm text-muted">
         이번 달 아낀 돈 <span className="font-bold text-green">+{formatWon(p.heldTotal)}원</span>

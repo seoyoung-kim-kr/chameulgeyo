@@ -10,6 +10,8 @@ import { cancelPurchase } from './actions'
 export type HistoryItem = {
   id: string
   name: string | null
+  /** 고른 쓰는 통 이름. null = 나머지(또는 지워진 통) */
+  bucketName: string | null
   price: number
   verdict: 'red' | 'green'
   choice: 'held' | 'bought'
@@ -133,6 +135,7 @@ function HistoryRow({ item: d }: { item: HistoryItem }) {
           <p className="mt-1 text-xs text-muted">
             {d.date} · {d.verdict === 'red' ? `예산 ${formatWon(d.overAmount)}원 초과` : '예산 안'}
             {!held && (d.paymentMethod === 'card' ? ' · 카드' : ' · 현금')}
+            {d.bucketName && ` · ${d.bucketName}`}
           </p>
           {d.refund && (
             <p className="mt-1 text-xs text-muted">

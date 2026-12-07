@@ -35,11 +35,13 @@ export async function saveCardBills(input: SaveCardBillsInput): Promise<ActionRe
           amount: v.thisBill.amount,
           paidAmount: v.thisBill.paid ? v.thisBill.amount : 0,
           includesCardFixed: true,
+          confirm: true,
         })
         await upsertCycleBill(tx, userId, next, v.nextBill.dueDate, {
           dueDate: v.nextBill.dueDate,
           amount: v.nextBill.amount,
           includesCardFixed: v.nextBill.includesCardFixed,
+          confirm: true,
         })
         return 'ok' as const
       })
